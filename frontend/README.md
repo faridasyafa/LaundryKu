@@ -20,17 +20,17 @@ Tanpa backend, aplikasi otomatis memakai **mode demo (mock)**: data disimpan di 
 | Role    | Username        | Password        |
 |---------|-----------------|-----------------|
 | Admin   | `admin`         | `admin123`      |
-| Petugas | `nadia.petugas` | `Laundryku2026` |
-| Nonaktif (uji "Akun tidak aktif") | `ayu.petugas` | `Laundryku2026` |
+| Petugas | `nadia.petugas` | `petugas123` |
+| Nonaktif (uji "Akun tidak aktif") | `ayu.petugas` | `petugas123` |
 
 Tips demo:
-- Reset data contoh: buka DevTools → Console → `localStorage.removeItem('laundryku.db.v1')` lalu refresh.
+- Reset data contoh: buka DevTools → Console → `localStorage.removeItem('laundryku.db.v2')` lalu refresh.
 - Uji state **error server / "Coba lagi"**: `localStorage.setItem('laundryku.simulasiError','1')` (hapus key itu untuk mematikan).
 - Uji **sesi berakhir**: set `VITE_SESSION_MINUTES=1` di `.env`, diam 1 menit, lalu klik menu apa pun.
 
 ## Menyambungkan ke backend Java
 
-1. Salin `.env.example` menjadi `.env`, isi `VITE_API_URL=http://localhost:8080`.
+1. Salin `.env.example` menjadi `.env`, isi `VITE_API_URL=http://localhost:8081`.
 2. Backend mengikuti kontrak di **[API_CONTRACT.md](./API_CONTRACT.md)** (endpoint, bentuk JSON, kode error).
 3. Aktifkan CORS untuk `http://localhost:5173` di Spring Boot (lihat contoh di API_CONTRACT.md).
 4. Jalankan ulang `npm run dev`. Semua halaman otomatis memakai API asli (`src/api/http.js`).

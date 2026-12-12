@@ -107,7 +107,7 @@ export default function Login() {
             </Alert>
             {USE_MOCK && (
               <p className="t-12 muted">
-                Mode demo — Admin: <b>admin</b> / <b>admin123</b> · Petugas: <b>nadia.petugas</b> / <b>Laundryku2026</b> · Akun nonaktif: <b>ayu.petugas</b>
+                Mode demo — Admin: <b>admin</b> / <b>admin123</b> · Petugas: <b>nadia.petugas</b> / <b>petugas123</b> · Akun nonaktif: <b>ayu.petugas</b>
               </p>
             )}
           </div>
