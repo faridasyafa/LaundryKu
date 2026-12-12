@@ -1,0 +1,22 @@
+package com.laundryku.backend.config;
+import com.laundryku.backend.model.User;
+import com.laundryku.backend.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.stereotype.Component;
+import java.time.OffsetDateTime;
+
+@Component @RequiredArgsConstructor
+public class DataSeeder implements CommandLineRunner {
+    private final UserRepository userRepo;
+    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+    @Override public void run(String... args) {
+        if (userRepo.count() == 0) {
+            userRepo.save(User.builder().nama("Admin LaundryKu").username("admin")
+                    .password(encoder.encode("admin123")).role("ADMIN").aktif(true).dibuat(OffsetDateTime.now()).build());
+            userRepo.save(User.builder().nama("Nadia Putri").username("nadia.petugas")
+                    .password(encoder.encode("petugas123")).role("PETUGAS").aktif(true).dibuat(OffsetDateTime.now()).build());
+        }
+    }
+}
