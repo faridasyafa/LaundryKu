@@ -7,6 +7,10 @@ Aplikasi manajemen laundry — Tugas Besar PBO.
 | [`frontend/`](frontend/) | Web app React + Vite (semua layar S01–S15 sesuai Figma). Lihat [frontend/README.md](frontend/README.md). |
 | [`backend/`](backend/) | Backend Java / Spring Boot + MySQL (`laundryku_db`). Kontrak API: [frontend/API_CONTRACT.md](frontend/API_CONTRACT.md). |
 
+## Versi online
+
+Panduan supaya aplikasi bisa dibuka lewat link (tanpa clone repo): [DEPLOY.md](DEPLOY.md).
+
 ## Yang perlu di-install
 
 - **XAMPP** (untuk MySQL)
