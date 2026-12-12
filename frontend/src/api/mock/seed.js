@@ -43,9 +43,9 @@ const NAMA = [
 export function buildSeed() {
   const users = [
     { id: 1, nama: 'Admin LaundryKu', username: 'admin', password: 'admin123', role: 'ADMIN', aktif: true, dibuat: daysAgo(7) },
-    { id: 2, nama: 'Nadia Putri', username: 'nadia.petugas', password: 'Laundryku2026', role: 'PETUGAS', aktif: true, dibuat: daysAgo(7) },
-    { id: 3, nama: 'Rizky Pratama', username: 'rizky.petugas', password: 'Laundryku2026', role: 'PETUGAS', aktif: true, dibuat: daysAgo(6) },
-    { id: 4, nama: 'Ayu Lestari', username: 'ayu.petugas', password: 'Laundryku2026', role: 'PETUGAS', aktif: false, dibuat: daysAgo(6) },
+    { id: 2, nama: 'Nadia Putri', username: 'nadia.petugas', password: 'petugas123', role: 'PETUGAS', aktif: true, dibuat: daysAgo(7) },
+    { id: 3, nama: 'Rizky Pratama', username: 'rizky.petugas', password: 'petugas123', role: 'PETUGAS', aktif: true, dibuat: daysAgo(6) },
+    { id: 4, nama: 'Ayu Lestari', username: 'ayu.petugas', password: 'petugas123', role: 'PETUGAS', aktif: false, dibuat: daysAgo(6) },
   ];
 
   const pelanggan = NAMA.map(([nama, telepon], i) => ({

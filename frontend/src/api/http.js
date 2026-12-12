@@ -1,6 +1,6 @@
 /**
  * Implementasi API sungguhan (REST ke backend Java / Spring Boot).
- * Aktif bila VITE_API_URL diisi, mis. VITE_API_URL=http://localhost:8080
+ * Aktif bila VITE_API_URL diisi, mis. VITE_API_URL=http://localhost:8081
  * Kontrak lengkap ada di API_CONTRACT.md.
  */
 import { ApiError, ERR, SERVER_MESSAGE } from './errors';

@@ -12,7 +12,7 @@ import { getSession, setSession, isExpired, touchSession, emitSessionExpired, em
 import { buildSeed } from './seed';
 import { toDateKey } from '../../utils/format';
 
-const DB_KEY = 'laundryku.db.v1';
+const DB_KEY = 'laundryku.db.v2';
 const STATUS_FLOW = ['DITERIMA', 'DIPROSES', 'SELESAI', 'DIAMBIL'];
 
 function load() {
