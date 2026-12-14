@@ -13,18 +13,23 @@ import java.util.*;
 public class AuthService {
     private final UserRepository userRepo;
     private final SesiRepository sesiRepo;
+    private final AktivitasService aktivitas;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
     public Map<String, Object> login(String username, String password) {
-        User user = userRepo.findByUsername(username)
-                .orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Username atau password salah."));
-        if (!encoder.matches(password, user.getPassword()))
+        User user = userRepo.findByUsername(username == null ? "" : username.toLowerCase().trim()).orElse(null);
+        if (user == null || !encoder.matches(password == null ? "" : password, user.getPassword())) {
+            aktivitas.catat(null, "LOGIN_GAGAL", "Percobaan login gagal untuk username \"" + username + "\".");
             throw new BusinessException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Username atau password salah.");
-        if (!user.isAktif())
+        }
+        if (!user.isAktif()) {
+            aktivitas.catat(user, "LOGIN_GAGAL", "Akun nonaktif mencoba login.");
             throw new BusinessException(HttpStatus.FORBIDDEN, "ACCOUNT_INACTIVE", "Akun Anda dinonaktifkan.");
+        }
         String token = UUID.randomUUID().toString();
         OffsetDateTime expiresAt = OffsetDateTime.now().plusHours(12);
         sesiRepo.save(Sesi.builder().token(token).user(user).expiresAt(expiresAt).build());
+        aktivitas.catat(user, "LOGIN", "Masuk ke aplikasi.");
         return Map.of("token", token, "user", user, "expiresAt", expiresAt);
     }
 
@@ -43,6 +48,11 @@ public class AuthService {
     }
 
     public void logout(String authHeader) {
-        if (authHeader != null && authHeader.startsWith("Bearer ")) sesiRepo.deleteById(authHeader.substring(7));
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            sesiRepo.findById(authHeader.substring(7)).ifPresent(s -> {
+                aktivitas.catat(s.getUser(), "LOGOUT", "Keluar dari aplikasi.");
+                sesiRepo.delete(s);
+            });
+        }
     }
 }

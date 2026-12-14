@@ -9,5 +9,5 @@ import * as http from './http';
 export const USE_MOCK = !import.meta.env.VITE_API_URL;
 const impl = USE_MOCK ? mock : http;
 
-export const { auth, dashboard, pelanggan, layanan, pesanan, transaksi, users } = impl;
+export const { auth, dashboard, pelanggan, layanan, pesanan, transaksi, users, aktivitas } = impl;
 export { ApiError, ERR, SERVER_MESSAGE } from './errors';

@@ -77,6 +77,7 @@ export const pesanan = {
   bayar: (id, body) => post(`/api/pesanan/${id}/pembayaran`, body),
 };
 export const transaksi = { list: (params) => get('/api/transaksi', params) };
+export const aktivitas = { list: (params) => get('/api/aktivitas', params) };
 export const users = {
   list: (params) => get('/api/users', params),
   create: (body) => post('/api/users', body),

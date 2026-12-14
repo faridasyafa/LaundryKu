@@ -2,7 +2,9 @@ package com.laundryku.backend.controller;
 import com.laundryku.backend.exception.BusinessException;
 import com.laundryku.backend.model.*;
 import com.laundryku.backend.repository.*;
+import com.laundryku.backend.service.AktivitasService;
 import com.laundryku.backend.service.AuthService;
+import com.laundryku.backend.service.IdGenerator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -15,6 +17,7 @@ public class PesananController {
     private final PelangganRepository pelangganRepo;
     private final LayananRepository layananRepo;
     private final AuthService authService;
+    private final AktivitasService aktivitas;
     private static final List<String> FLOW = List.of("DITERIMA", "DIPROSES", "SELESAI", "DIAMBIL");
 
     @GetMapping
@@ -84,8 +87,8 @@ public class PesananController {
         }
 
         OffsetDateTime now = OffsetDateTime.now();
-        String nextId = String.format("PJ-%05d", pesananRepo.count() + 1);
-        return pesananRepo.save(Pesanan.builder()
+        String nextId = IdGenerator.next("PJ", 5, pesananRepo.findAll().stream().map(Pesanan::getId).toList());
+        Pesanan saved = pesananRepo.save(Pesanan.builder()
                 .id(nextId)
                 .pelangganId(pel.getId())
                 .pelangganNama(pel.getNama())
@@ -98,12 +101,14 @@ public class PesananController {
                 .items(items)
                 .riwayatStatus(new ArrayList<>(List.of(PesananStatusLog.builder().status("DITERIMA").waktu(now).build())))
                 .build());
+        aktivitas.catat(me, "PESANAN_BUAT", "Membuat pesanan " + nextId + " untuk " + pel.getNama() + " (" + pel.getId() + "), total Rp" + String.format("%,d", total).replace(',', '.') + ".");
+        return saved;
     }
 
     @PatchMapping("/{id}/status")
     public Pesanan updateStatus(@RequestHeader(value = "Authorization", required = false) String auth,
                                 @PathVariable String id, @RequestBody Map<String, String> body) {
-        authService.validateToken(auth);
+        User me = authService.validateToken(auth);
         Pesanan o = pesananRepo.findById(id).orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Pesanan tidak ditemukan."));
         String target = body.get("status");
         int idx = FLOW.indexOf(o.getStatus());
@@ -113,7 +118,9 @@ public class PesananController {
             throw new BusinessException(HttpStatus.CONFLICT, "INVALID_TRANSITION", "Pesanan harus Selesai dan pembayaran Lunas.");
         o.setStatus(target);
         o.getRiwayatStatus().add(PesananStatusLog.builder().status(target).waktu(OffsetDateTime.now()).build());
-        return pesananRepo.save(o);
+        Pesanan saved = pesananRepo.save(o);
+        aktivitas.catat(me, "PESANAN_STATUS", "Mengubah status " + id + " (" + o.getPelangganNama() + ") menjadi " + target + ".");
+        return saved;
     }
 
     @PostMapping("/{id}/pembayaran")
@@ -131,6 +138,9 @@ public class PesananController {
         o.setBayarKembalian(nominal - o.getTotal());
         o.setBayarWaktu(OffsetDateTime.now());
         o.setBayarPetugasNama(me.getNama());
-        return pesananRepo.save(o);
+        Pesanan saved = pesananRepo.save(o);
+        aktivitas.catat(me, "PEMBAYARAN", "Menerima pembayaran " + id + " dari " + o.getPelangganNama() + ": Rp" +
+                String.format("%,d", o.getTotal()).replace(',', '.') + " (dibayar Rp" + String.format("%,d", nominal).replace(',', '.') + ").");
+        return saved;
     }
 }

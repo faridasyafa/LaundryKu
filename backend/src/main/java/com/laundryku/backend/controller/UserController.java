@@ -3,6 +3,7 @@ import com.laundryku.backend.exception.BusinessException;
 import com.laundryku.backend.model.User;
 import com.laundryku.backend.repository.SesiRepository;
 import com.laundryku.backend.repository.UserRepository;
+import com.laundryku.backend.service.AktivitasService;
 import com.laundryku.backend.service.AuthService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -16,6 +17,7 @@ public class UserController {
     private final UserRepository userRepo;
     private final SesiRepository sesiRepo;
     private final AuthService authService;
+    private final AktivitasService aktivitas;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
     private User requireAdmin(String auth) {
@@ -45,11 +47,11 @@ public class UserController {
     @PostMapping
     public User create(@RequestHeader(value = "Authorization", required = false) String auth,
                        @RequestBody Map<String, Object> body) {
-        requireAdmin(auth);
+        User me = requireAdmin(auth);
         String username = String.valueOf(body.getOrDefault("username", "")).toLowerCase().trim();
         if (userRepo.findByUsername(username).isPresent())
             throw new BusinessException(HttpStatus.CONFLICT, "DUPLICATE", "Username sudah digunakan.", Map.of("username", "Username sudah digunakan."));
-        return userRepo.save(User.builder()
+        User saved = userRepo.save(User.builder()
                 .nama(String.valueOf(body.get("nama")).trim())
                 .username(username)
                 .password(encoder.encode(String.valueOf(body.get("password"))))
@@ -57,12 +59,14 @@ public class UserController {
                 .aktif(true)
                 .dibuat(OffsetDateTime.now())
                 .build());
+        aktivitas.catat(me, "USER_TAMBAH", "Membuat akun " + saved.getNama() + " (" + saved.getUsername() + ", " + saved.getRole() + ").");
+        return saved;
     }
 
     @PutMapping("/{id}")
     public User update(@RequestHeader(value = "Authorization", required = false) String auth,
                        @PathVariable Long id, @RequestBody Map<String, Object> body) {
-        requireAdmin(auth);
+        User me = requireAdmin(auth);
         User u = userRepo.findById(id).orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "NOT_FOUND", "User tidak ditemukan."));
         String username = String.valueOf(body.getOrDefault("username", u.getUsername())).toLowerCase().trim();
         userRepo.findByUsername(username).ifPresent(other -> {
@@ -75,7 +79,10 @@ public class UserController {
         if (body.get("password") != null && !String.valueOf(body.get("password")).isBlank()) {
             u.setPassword(encoder.encode(String.valueOf(body.get("password"))));
         }
-        return userRepo.save(u);
+        User saved = userRepo.save(u);
+        boolean gantiPw = body.get("password") != null && !String.valueOf(body.get("password")).isBlank();
+        aktivitas.catat(me, "USER_EDIT", "Mengubah akun " + saved.getNama() + " (" + saved.getUsername() + ", " + saved.getRole() + ")" + (gantiPw ? ", termasuk password" : "") + ".");
+        return saved;
     }
 
     @PatchMapping("/{id}/status")
@@ -87,7 +94,9 @@ public class UserController {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION", "Kamu tidak dapat menonaktifkan akunmu sendiri.");
         User u = userRepo.findById(id).orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "NOT_FOUND", "User tidak ditemukan."));
         u.setAktif(aktif);
-        return userRepo.save(u);
+        User saved = userRepo.save(u);
+        aktivitas.catat(me, "USER_STATUS", (aktif ? "Mengaktifkan" : "Menonaktifkan") + " akun " + u.getNama() + " (" + u.getUsername() + ").");
+        return saved;
     }
 
     /** Hapus akun (Admin). Admin tidak bisa menghapus akunnya sendiri. Sesi login akun itu ikut dihapus. */
@@ -100,6 +109,7 @@ public class UserController {
         User u = userRepo.findById(id).orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "NOT_FOUND", "User tidak ditemukan."));
         sesiRepo.deleteAll(sesiRepo.findAll().stream().filter(s -> s.getUser().getId().equals(id)).toList());
         userRepo.delete(u);
+        aktivitas.catat(me, "USER_HAPUS", "Menghapus akun " + u.getNama() + " (" + u.getUsername() + ", " + u.getRole() + ").");
         return Map.of("ok", true, "id", id);
     }
 }

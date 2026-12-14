@@ -13,6 +13,7 @@ import OrderDetail from './pages/OrderDetail';
 import Payment from './pages/Payment';
 import History from './pages/History';
 import Users from './pages/Users';
+import ActivityLog from './pages/ActivityLog';
 import { SessionExpired, Forbidden, NotFound } from './pages/Access';
 
 /** Halaman internal wajib login (session). */
@@ -60,6 +61,7 @@ export default function App() {
             <Route path="/pembayaran" element={<Payment />} />
             <Route path="/riwayat" element={<History />} />
             <Route path="/users" element={<RequireRole role="ADMIN"><Users /></RequireRole>} />
+            <Route path="/aktivitas" element={<RequireRole role="ADMIN"><ActivityLog /></RequireRole>} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>
