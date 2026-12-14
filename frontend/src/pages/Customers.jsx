@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus } from 'lucide-react';
-import { pelanggan } from '../api';
+import { pelanggan, ERR } from '../api';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { useAsync, useDebounced } from '../utils/hooks';
 import { PageHead, usePageTitle } from '../components/layout/AppLayout';
-import { Card, EmptyState, ErrorState, Pagination, SearchInput, Skeleton } from '../components/ui';
+import { Button, Card, ConfirmDialog, EmptyState, ErrorState, Pagination, SearchInput, Skeleton } from '../components/ui';
 
 const SIZE = 5;
 
@@ -15,6 +17,28 @@ export default function Customers() {
   const [page, setPage] = useState(1);
   const dq = useDebounced(q.trim());
   const { loading, error, data, reload } = useAsync(() => pelanggan.list({ q: dq, page, size: SIZE }), [dq, page]);
+  const { user: me } = useAuth();
+  const isAdmin = me?.role === 'ADMIN';
+  const toast = useToast();
+  const [toDelete, setToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteErr, setDeleteErr] = useState(null);
+
+  async function hapus() {
+    setDeleting(true);
+    setDeleteErr(null);
+    try {
+      await pelanggan.remove(toDelete.id);
+      toast(`Pelanggan ${toDelete.nama} dihapus.`);
+      setToDelete(null);
+      if (data?.items.length === 1 && page > 1) setPage(page - 1);
+      else reload();
+    } catch (e) {
+      setDeleteErr(e.code === ERR.HAS_ACTIVE_ORDERS || e.code === ERR.VALIDATION ? e.message : 'Terjadi kendala. Silakan coba beberapa saat lagi.');
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   const tambah = (
     <Link to="/pelanggan/baru" className="btn btn-primary">
@@ -66,7 +90,14 @@ export default function Customers() {
                       <td>{p.telepon || <span className="muted">-</span>}</td>
                       <td>{p.jumlahPesanan} pesanan</td>
                       <td>
-                        <Link to={`/pelanggan/${p.id}/edit`} className="btn btn-outline">Edit</Link>
+                        <div className="row" style={{ gap: 8 }}>
+                          <Link to={`/pelanggan/${p.id}/edit`} className="btn btn-outline">Edit</Link>
+                          {isAdmin && (
+                            <Button variant="danger-outline" onClick={() => { setDeleteErr(null); setToDelete(p); }}>
+                              Hapus
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -83,6 +114,26 @@ export default function Customers() {
         )}
       </Card>
       <p className="footnote">Pelanggan dicatat sebagai data dan tidak memiliki akun login.</p>
+
+      <ConfirmDialog
+        open={!!toDelete}
+        eyebrow="Hapus pelanggan"
+        title="Hapus pelanggan ini?"
+        desc={toDelete ? `${toDelete.id} · ${toDelete.nama}${toDelete.telepon ? ' · ' + toDelete.telepon : ''}` : ''}
+        warning={
+          toDelete && !deleteErr
+            ? toDelete.jumlahPesanan > 0
+              ? `${toDelete.nama} tidak akan muncul lagi di daftar pelanggan. Riwayat ${toDelete.jumlahPesanan} pesanan tetap tersimpan.`
+              : `${toDelete.nama} akan dihapus dari daftar pelanggan.`
+            : ''
+        }
+        error={deleteErr}
+        confirmLabel="Ya, Hapus"
+        danger
+        loading={deleting}
+        onCancel={() => setToDelete(null)}
+        onConfirm={hapus}
+      />
     </>
   );
 }

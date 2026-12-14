@@ -94,6 +94,8 @@ p { margin: 0; }
 .btn-danger { background: var(--danger); color: #fff; }
 .btn-danger:hover { background: var(--danger-hover); }
 .btn-danger:active { background: #7f2b24; }
+.btn-danger-outline { background: var(--surface); color: var(--danger); border-color: var(--border); }
+.btn-danger-outline:hover { background: #fbeceb; border-color: #e8c4c0; }
 
 .btn:disabled, .btn[aria-disabled='true'] {
   background: var(--disabled-bg); color: var(--disabled-text); border-color: transparent; cursor: not-allowed;
@@ -460,3 +462,18 @@ input[type="password"] {
   font-family: Verdana, sans-serif;
   letter-spacing: 0.12em;
 }
+/* ---------- Edit nama inline (Layanan & Tarif) ---------- */
+.inline-name { display: inline-flex; align-items: center; gap: 6px; }
+.inline-icon {
+  width: 30px; height: 30px; display: inline-grid; place-items: center; flex: none;
+  background: none; border: 0; border-radius: 6px; color: var(--muted); cursor: pointer;
+}
+.inline-icon:hover { color: var(--primary); background: var(--pale); }
+.inline-icon:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.inline-icon.ok { color: var(--primary); }
+.inline-icon:disabled { opacity: .5; cursor: not-allowed; }
+.inline-icon svg { width: 16px; height: 16px; }
+.inline-edit { display: inline-flex; flex-direction: column; gap: 4px; min-width: 200px; }
+.inline-edit-row { display: flex; align-items: center; gap: 4px; }
+.input.input-sm { height: 36px; padding: 0 10px; }
+.dup-box { display: flex; flex-direction: column; gap: 10px; }

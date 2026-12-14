@@ -1,6 +1,7 @@
 package com.laundryku.backend.controller;
 import com.laundryku.backend.exception.BusinessException;
 import com.laundryku.backend.model.User;
+import com.laundryku.backend.repository.SesiRepository;
 import com.laundryku.backend.repository.UserRepository;
 import com.laundryku.backend.service.AuthService;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +14,7 @@ import java.util.*;
 @RestController @RequestMapping("/api/users") @RequiredArgsConstructor
 public class UserController {
     private final UserRepository userRepo;
+    private final SesiRepository sesiRepo;
     private final AuthService authService;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
@@ -86,5 +88,18 @@ public class UserController {
         User u = userRepo.findById(id).orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "NOT_FOUND", "User tidak ditemukan."));
         u.setAktif(aktif);
         return userRepo.save(u);
+    }
+
+    /** Hapus akun (Admin). Admin tidak bisa menghapus akunnya sendiri. Sesi login akun itu ikut dihapus. */
+    @DeleteMapping("/{id}")
+    public Map<String, Object> delete(@RequestHeader(value = "Authorization", required = false) String auth,
+                                      @PathVariable Long id) {
+        User me = requireAdmin(auth);
+        if (me.getId().equals(id))
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION", "Kamu tidak dapat menghapus akunmu sendiri.");
+        User u = userRepo.findById(id).orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "NOT_FOUND", "User tidak ditemukan."));
+        sesiRepo.deleteAll(sesiRepo.findAll().stream().filter(s -> s.getUser().getId().equals(id)).toList());
+        userRepo.delete(u);
+        return Map.of("ok", true, "id", id);
     }
 }

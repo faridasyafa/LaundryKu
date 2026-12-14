@@ -69,7 +69,10 @@ Respons daftar ber-halaman: `{ "items": [...], "total": 25, "page": 1, "size": 5
 | GET | `/api/pelanggan/{id}` | login | – | `Pelanggan` |
 | GET | `/api/pelanggan/cek-duplikat` | login | `nama, telepon, exceptId` | `Pelanggan[]` yang nama sama / telepon sama |
 | POST | `/api/pelanggan` | login | `{nama, telepon}` | `Pelanggan` (ID dibuat server, format `PL-xxx`) |
-| PUT | `/api/pelanggan/{id}` | login | `{nama, telepon}` | `Pelanggan` |
+| PUT | `/api/pelanggan/{id}` | login | `{nama, telepon}` | `Pelanggan`. Nama/telepon baru ikut diperbarui di semua pesanan pelanggan itu |
+| DELETE | `/api/pelanggan/{id}` | ADMIN | – | `{ok}`. Soft delete. `409 HAS_ACTIVE_ORDERS` bila masih ada pesanan belum Diambil |
+
+Telepon unik: POST/PUT pelanggan dengan nomor yang sudah dipakai pelanggan lain ditolak `409 DUPLICATE` dengan `fields: {telepon, pelangganId, pelangganNama}`. Nama sama boleh (frontend minta konfirmasi).
 | GET | `/api/layanan` | login | `aktif` (opsional, true/false) | `Layanan[]` |
 | POST | `/api/layanan` | ADMIN | `{nama, jenis, tarif}` | `Layanan` (tarif > 0) |
 | PUT | `/api/layanan/{id}` | ADMIN | `{nama, jenis, tarif, aktif}` | `Layanan` |
@@ -84,6 +87,7 @@ Respons daftar ber-halaman: `{ "items": [...], "total": 25, "page": 1, "size": 5
 | POST | `/api/users` | ADMIN | `{nama, username, password, role}` | `User` (username unik, password ≥ 8, simpan **hash** BCrypt) |
 | PUT | `/api/users/{id}` | ADMIN | `{nama, username, role, password?}` | `User` |
 | PATCH | `/api/users/{id}/status` | ADMIN | `{aktif}` | `User` (tidak boleh menonaktifkan diri sendiri) |
+| DELETE | `/api/users/{id}` | ADMIN | – | `{ok}`. Hapus permanen + sesi login-nya. Tidak boleh menghapus diri sendiri |
 
 Validasi kuantitas: `KILOAN` angka > 0 (boleh desimal), `SATUAN` bilangan bulat > 0.
 

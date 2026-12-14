@@ -132,27 +132,33 @@ function validatePelanggan(db, data, id) {
   else if (data.nama.trim().length < 2) fields.nama = 'Nama minimal 2 karakter.';
   if (data.telepon && !/^0\d{9,13}$/.test(digits(data.telepon))) fields.telepon = 'Nomor telepon tidak valid. Contoh: 0812-3456-7890.';
   if (Object.keys(fields).length) throw new ApiError(ERR.VALIDATION, Object.values(fields)[0], { fields });
-  void db; void id;
+  const d = digits(data.telepon);
+  const same = d && aktifPelanggan(db).find((p) => p.id !== id && digits(p.telepon) === d);
+  if (same) {
+    const msg = `Nomor ${same.telepon} sudah terdaftar atas nama ${same.nama} (${same.id}).`;
+    throw new ApiError(ERR.DUPLICATE, msg, { status: 409, fields: { telepon: msg, pelangganId: same.id, pelangganNama: same.nama } });
+  }
 }
+const aktifPelanggan = (db) => db.pelanggan.filter((p) => !p.dihapus);
 export const pelanggan = {
   list: ({ q = '', page = 1, size = 5 } = {}) =>
     call((db) => {
-      const list = db.pelanggan
+      const list = aktifPelanggan(db)
         .filter((p) => matches(q, p.nama, p.telepon, p.id))
         .map((p) => ({ ...p, jumlahPesanan: countOrders(db, p.id) }));
       return paginate(list, page, size);
     }),
   get: (id) =>
     call((db) => {
-      const p = db.pelanggan.find((x) => x.id === id);
+      const p = aktifPelanggan(db).find((x) => x.id === id);
       if (!p) throw new ApiError(ERR.NOT_FOUND, 'Pelanggan tidak ditemukan.', { status: 404 });
       return { ...p, jumlahPesanan: countOrders(db, p.id) };
     }),
   cekDuplikat: ({ nama, telepon, exceptId }) =>
     call(
       (db) =>
-        db.pelanggan.filter(
-          (p) => p.id !== exceptId && ((telepon && digits(p.telepon) === digits(telepon)) || norm(p.nama) === norm(nama)),
+        aktifPelanggan(db).filter(
+          (p) => p.id !== exceptId && ((digits(telepon) && digits(p.telepon) === digits(telepon)) || (norm(nama) && norm(p.nama) === norm(nama))),
         ),
       { delay: 200 },
     ),
@@ -167,13 +173,33 @@ export const pelanggan = {
   update: (id, data) =>
     call((db) => {
       validatePelanggan(db, data, id);
-      const p = db.pelanggan.find((x) => x.id === id);
+      const p = aktifPelanggan(db).find((x) => x.id === id);
       if (!p) throw new ApiError(ERR.NOT_FOUND, 'Pelanggan tidak ditemukan.', { status: 404 });
       p.nama = data.nama.trim();
       p.telepon = (data.telepon || '').trim();
-      // Data transaksi lama tetap terjaga: pesanan menyimpan salinan nama saat dibuat.
+      // Sinkronkan ke pesanan supaya Dashboard, Pesanan, dan Riwayat menampilkan nama terbaru.
+      db.pesanan.forEach((o) => {
+        if (o.pelangganId === id) {
+          o.pelangganNama = p.nama;
+          o.pelangganTelepon = p.telepon;
+        }
+      });
       return { ...p, jumlahPesanan: countOrders(db, p.id) };
     }),
+  remove: (id) =>
+    call(
+      (db) => {
+        const p = aktifPelanggan(db).find((x) => x.id === id);
+        if (!p) throw new ApiError(ERR.NOT_FOUND, 'Pelanggan tidak ditemukan.', { status: 404 });
+        const aktif = db.pesanan.filter((o) => o.pelangganId === id && o.status !== 'DIAMBIL').length;
+        if (aktif) {
+          throw new ApiError(ERR.HAS_ACTIVE_ORDERS, `${p.nama} masih punya ${aktif} pesanan yang belum diambil. Selesaikan dulu sebelum menghapus.`, { status: 409 });
+        }
+        p.dihapus = true; // soft delete: riwayat transaksi tetap utuh
+        return { ok: true, id };
+      },
+      { roles: ['ADMIN'] },
+    ),
 };
 
 /* ===================== LAYANAN ===================== */
@@ -241,7 +267,7 @@ export const pesanan = {
   create: ({ pelangganId, items }) =>
     call(
       (db, me) => {
-        const p = db.pelanggan.find((x) => x.id === pelangganId);
+        const p = aktifPelanggan(db).find((x) => x.id === pelangganId);
         if (!p) throw new ApiError(ERR.VALIDATION, 'Pilih pelanggan terdaftar untuk melanjutkan.');
         if (!items?.length) throw new ApiError(ERR.VALIDATION, 'Minimal 1 rincian layanan diperlukan.');
         const its = items.map((it) => {
@@ -372,6 +398,17 @@ export const users = {
         if (u.id === me.id && !aktif) throw new ApiError(ERR.VALIDATION, 'Kamu tidak dapat menonaktifkan akunmu sendiri.');
         u.aktif = aktif;
         return publicUser(u);
+      },
+      { roles: ['ADMIN'] },
+    ),
+  remove: (id) =>
+    call(
+      (db, me) => {
+        const u = db.users.find((x) => x.id === id);
+        if (!u) throw new ApiError(ERR.NOT_FOUND, 'User tidak ditemukan.', { status: 404 });
+        if (u.id === me.id) throw new ApiError(ERR.VALIDATION, 'Kamu tidak dapat menghapus akunmu sendiri.');
+        db.users = db.users.filter((x) => x.id !== id);
+        return { ok: true, id };
       },
       { roles: ['ADMIN'] },
     ),

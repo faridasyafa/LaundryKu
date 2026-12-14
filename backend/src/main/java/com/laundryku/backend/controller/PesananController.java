@@ -62,6 +62,7 @@ public class PesananController {
         User me = authService.validateToken(auth);
         String pelangganId = String.valueOf(body.get("pelangganId"));
         Pelanggan pel = pelangganRepo.findById(pelangganId)
+                .filter(x -> !x.isTerhapus())
                 .orElseThrow(() -> new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION", "Pilih pelanggan terdaftar untuk melanjutkan."));
         Object rawObj = body.get("items");
         if (!(rawObj instanceof List<?> rawList) || rawList.isEmpty())

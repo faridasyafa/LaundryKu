@@ -101,9 +101,9 @@ export default function Login() {
               </Button>
             )}
             <Alert type="pale" icon={Lock}>
-              Khusus Admin dan Petugas.
+              Akses khusus staf.
               <br />
-              Hubungi Admin untuk bantuan akun.
+              Butuh akun? Hubungi administrator.
             </Alert>
             {USE_MOCK && (
               <p className="t-12 muted">

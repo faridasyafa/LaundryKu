@@ -47,6 +47,7 @@ const get = (p, params, o) => request('GET', p + qs(params), undefined, o);
 const post = (p, b, o) => request('POST', p, b, o);
 const put = (p, b) => request('PUT', p, b);
 const patch = (p, b) => request('PATCH', p, b);
+const del = (p) => request('DELETE', p);
 
 export const auth = {
   login: (body) => post('/api/auth/login', body, { auth: false }),
@@ -60,6 +61,7 @@ export const pelanggan = {
   cekDuplikat: (params) => get('/api/pelanggan/cek-duplikat', params),
   create: (body) => post('/api/pelanggan', body),
   update: (id, body) => put(`/api/pelanggan/${id}`, body),
+  remove: (id) => del(`/api/pelanggan/${id}`),
 };
 export const layanan = {
   list: (params = {}) => get('/api/layanan', params),
@@ -80,4 +82,5 @@ export const users = {
   create: (body) => post('/api/users', body),
   update: (id, body) => put(`/api/users/${id}`, body),
   setAktif: (id, aktif) => patch(`/api/users/${id}/status`, { aktif }),
+  remove: (id) => del(`/api/users/${id}`),
 };

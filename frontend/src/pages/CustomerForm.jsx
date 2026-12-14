@@ -6,6 +6,7 @@ import { PageHead, usePageTitle } from '../components/layout/AppLayout';
 import { Alert, Button, Card, ConfirmDialog, ErrorState, Skeleton } from '../components/ui';
 import CustomerFormFields, { validateCustomer } from '../components/CustomerFormFields';
 import { useToast } from '../context/ToastContext';
+import { findDuplicates, NameDuplicateDialog, PhoneDuplicateAlert, phoneDuplicateFromError } from '../components/CustomerDuplicate';
 
 /** S05 — Tambah / Edit Pelanggan
  *  state: default, focus, inline error, submitting, success, unsaved changes, possible duplicate, server error */
@@ -23,7 +24,8 @@ export default function CustomerForm() {
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState(null); // {type, message}
   const [saving, setSaving] = useState(false);
-  const [dupAck, setDupAck] = useState(false);
+  const [phoneDup, setPhoneDup] = useState(null); // pelanggan pemilik nomor yang sama
+  const [nameDups, setNameDups] = useState(null); // pelanggan dengan nama sama (perlu konfirmasi)
   const [saved, setSaved] = useState(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
 
@@ -32,6 +34,8 @@ export default function CustomerForm() {
       const f = { nama: loader.data.nama || '', telepon: loader.data.telepon || '' };
       setInitial(f);
       setForm(f);
+      setPhoneDup(null);
+      setSaved(null);
       setTimeout(() => nameRef.current?.focus(), 0);
     }
   }, [loader.data]);
@@ -42,11 +46,22 @@ export default function CustomerForm() {
     setForm(f);
     setErrors({});
     if (status?.type !== 'info') setStatus(null);
-    setDupAck(false);
+    setPhoneDup(null);
   }
 
-  async function submit(e) {
-    e.preventDefault();
+  function showPhoneDup(p) {
+    setPhoneDup(p);
+    setErrors({ telepon: 'Nomor ini sudah terdaftar.' });
+    setStatus(null);
+  }
+
+  // "Pakai pelanggan ini": langsung buat pesanan untuk pelanggan yang sudah terdaftar.
+  function pakaiPelanggan(p) {
+    navigate('/pesanan/baru', { state: { pakaiPelanggan: p } });
+  }
+
+  async function submit(e, { skipNameCheck = false } = {}) {
+    e?.preventDefault();
     if (saving) return;
     const errs = validateCustomer(form);
     setErrors(errs);
@@ -56,26 +71,30 @@ export default function CustomerForm() {
     setSaving(true);
     setStatus({ type: 'info', message: 'Permintaan sedang diproses.' });
     try {
-      if (!dupAck) {
-        const dups = await pelanggan.cekDuplikat({ nama: form.nama.trim(), telepon: form.telepon.trim(), exceptId: id });
-        if (dups.length) {
-          const d = dups[0];
-          setDupAck(true);
-          setStatus({
-            type: 'warning',
-            message: `Data serupa ditemukan: ${d.id} · ${d.nama}${d.telepon ? ' · ' + d.telepon : ''}. Periksa sebelum melanjutkan, lalu tekan Simpan sekali lagi bila memang data baru.`,
-          });
-          setSaving(false);
-          return;
-        }
+      const { phone, names } = await findDuplicates(form, id);
+      if (phone) {
+        showPhoneDup(phone);
+        setSaving(false);
+        return;
       }
+      if (names.length && !skipNameCheck) {
+        setNameDups(names);
+        setStatus(null);
+        setSaving(false);
+        return;
+      }
+      setNameDups(null);
       const res = isEdit ? await pelanggan.update(id, form) : await pelanggan.create(form);
       setSaved(res);
       setInitial({ nama: res.nama, telepon: res.telepon });
       setStatus(null);
       toast(`Data ${res.nama} berhasil disimpan.`);
     } catch (err) {
-      if (err.code === ERR.VALIDATION && err.fields) {
+      const dup = phoneDuplicateFromError(err, form);
+      if (dup) {
+        setNameDups(null);
+        showPhoneDup(dup);
+      } else if (err.code === ERR.VALIDATION && err.fields) {
         setErrors(err.fields);
         setStatus({ type: 'danger', message: err.message });
       } else {
@@ -122,9 +141,16 @@ export default function CustomerForm() {
           {loader.data && !saved && (
             <form className="stack" style={{ gap: 18 }} onSubmit={submit} noValidate>
               <p className="muted">
-                {isEdit ? `ID pelanggan ${id}. Data transaksi lama tetap terjaga.` : 'ID pelanggan dibuat otomatis setelah data disimpan.'}
+                {isEdit ? `ID pelanggan ${id}. Perubahan ikut diperbarui di semua pesanan pelanggan ini.` : 'ID pelanggan dibuat otomatis setelah data disimpan.'}
               </p>
               <CustomerFormFields form={form} setForm={change} errors={errors} disabled={saving} inputRef={nameRef} />
+              {phoneDup && (
+                isEdit ? (
+                  <PhoneDuplicateAlert dup={phoneDup} onUse={(p) => navigate(`/pelanggan/${p.id}/edit`)} useLabel="Lihat data pelanggan ini" />
+                ) : (
+                  <PhoneDuplicateAlert dup={phoneDup} onUse={pakaiPelanggan} />
+                )
+              )}
               {status && <Alert type={status.type}>{status.message}</Alert>}
               <div className="row row-end">
                 <Button variant="outline" onClick={cancel} disabled={saving}>
@@ -142,11 +168,20 @@ export default function CustomerForm() {
           <div className="stack muted" style={{ gap: 14 }}>
             <p>Nama wajib diisi.</p>
             <p>Periksa nomor telepon sebelum menyimpan.</p>
-            <p>Jika data mirip ditemukan, periksa dahulu untuk menghindari duplikasi.</p>
-            <Alert type="info">Data transaksi lama tetap terjaga.</Alert>
+            <p>Satu nomor telepon hanya untuk satu pelanggan. Nama yang sama tetap boleh, setelah dikonfirmasi.</p>
+            <Alert type="info">Perubahan nama atau telepon langsung tampil di Dashboard, Pesanan, dan Riwayat. Nominal transaksi lama tidak berubah.</Alert>
           </div>
         </Card>
       </div>
+
+      <NameDuplicateDialog
+        matches={nameDups}
+        form={form}
+        saving={saving}
+        onCancel={() => setNameDups(null)}
+        onConfirm={() => submit(null, { skipNameCheck: true })}
+        onUse={isEdit ? null : pakaiPelanggan}
+      />
 
       <ConfirmDialog
         open={confirmLeave}
