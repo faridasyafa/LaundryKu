@@ -29,7 +29,7 @@ export default function Customers() {
     setDeleteErr(null);
     try {
       await pelanggan.remove(toDelete.id);
-      toast(`Pelanggan ${toDelete.nama} dihapus.`);
+      toast(`Pelanggan ${toDelete.nama} dihapus${toDelete.jumlahPesanan ? ` beserta ${toDelete.jumlahPesanan} pesanan` : ''}.`);
       setToDelete(null);
       if (data?.items.length === 1 && page > 1) setPage(page - 1);
       else reload();
@@ -75,6 +75,7 @@ export default function Customers() {
               <table className="table">
                 <thead>
                   <tr>
+                    <th>No.</th>
                     <th>ID</th>
                     <th>Nama pelanggan</th>
                     <th>No. telepon</th>
@@ -83,8 +84,9 @@ export default function Customers() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.items.map((p) => (
+                  {data.items.map((p, i) => (
                     <tr key={p.id}>
+                      <td className="muted">{(data.page - 1) * SIZE + i + 1}</td>
                       <td className="strong">{p.id}</td>
                       <td>{p.nama}</td>
                       <td>{p.telepon || <span className="muted">-</span>}</td>
@@ -123,8 +125,8 @@ export default function Customers() {
         warning={
           toDelete && !deleteErr
             ? toDelete.jumlahPesanan > 0
-              ? `${toDelete.nama} tidak akan muncul lagi di daftar pelanggan. Riwayat ${toDelete.jumlahPesanan} pesanan tetap tersimpan.`
-              : `${toDelete.nama} akan dihapus dari daftar pelanggan.`
+              ? `${toDelete.nama} beserta ${toDelete.jumlahPesanan} pesanan dan pembayarannya akan dihapus permanen, termasuk dari Dashboard dan Riwayat. Tindakan ini tidak bisa dibatalkan.`
+              : `${toDelete.nama} akan dihapus permanen dari daftar pelanggan.`
             : ''
         }
         error={deleteErr}

@@ -18,7 +18,11 @@ const STATUS_FLOW = ['DITERIMA', 'DIPROSES', 'SELESAI', 'DIAMBIL'];
 function load() {
   try {
     const raw = localStorage.getItem(DB_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const db = JSON.parse(raw);
+      db.aktivitas ||= [];
+      return db;
+    }
   } catch { /* abaikan */ }
   const seed = buildSeed();
   localStorage.setItem(DB_KEY, JSON.stringify(seed));
@@ -81,6 +85,14 @@ function publicUser(u) {
 function countOrders(db, pid) {
   return db.pesanan.filter((o) => o.pelangganId === pid).length;
 }
+const rp = (n) => 'Rp' + Number(n).toLocaleString('id-ID');
+/** Catat aktivitas user (ditampilkan di halaman Log Aktivitas). */
+function log(db, user, aksi, keterangan) {
+  db.aktivitas ||= [];
+  const id = (db.aktivitas[0]?.id || 0) + 1;
+  db.aktivitas.unshift({ id, waktu: new Date().toISOString(), userId: user?.id ?? null, userNama: user?.nama || '-', userRole: user?.role || null, aksi, keterangan });
+  if (db.aktivitas.length > 500) db.aktivitas.length = 500;
+}
 const sortDesc = (a, b) => new Date(b.tanggalMasuk) - new Date(a.tanggalMasuk) || b.id.localeCompare(a.id);
 
 /* ===================== AUTH ===================== */
@@ -90,9 +102,16 @@ export const auth = {
       (db) => {
         const u = db.users.find((x) => x.username === norm(username));
         if (!u || u.password !== password) {
+          log(db, null, 'LOGIN_GAGAL', `Percobaan login gagal untuk username "${username}".`);
+          save(db);
           throw new ApiError(ERR.INVALID_CREDENTIALS, 'Username atau password yang kamu masukkan salah. Silakan periksa kembali.', { status: 401 });
         }
-        if (!u.aktif) throw new ApiError(ERR.ACCOUNT_INACTIVE, 'Akun tidak aktif. Hubungi administrator.', { status: 403 });
+        if (!u.aktif) {
+          log(db, u, 'LOGIN_GAGAL', 'Akun nonaktif mencoba login.');
+          save(db);
+          throw new ApiError(ERR.ACCOUNT_INACTIVE, 'Akun tidak aktif. Hubungi administrator.', { status: 403 });
+        }
+        log(db, u, 'LOGIN', 'Masuk ke aplikasi.');
         const session = {
           token: 'mock-' + Math.random().toString(36).slice(2),
           user: publicUser(u),
@@ -102,7 +121,15 @@ export const auth = {
       },
       { auth: false, delay: 800 },
     ),
-  logout: () => call(() => ({ ok: true }), { auth: false, delay: 150 }),
+  logout: () =>
+    call(
+      (db) => {
+        const s = getSession();
+        if (s?.user) log(db, s.user, 'LOGOUT', 'Keluar dari aplikasi.');
+        return { ok: true };
+      },
+      { auth: false, delay: 150 },
+    ),
   me: () => call((db, me) => publicUser(db.users.find((u) => u.id === me.id))),
 };
 
@@ -163,18 +190,20 @@ export const pelanggan = {
       { delay: 200 },
     ),
   create: (data) =>
-    call((db) => {
+    call((db, me) => {
       validatePelanggan(db, data);
       db.seq.pelanggan += 1;
       const p = { id: `PL-${String(db.seq.pelanggan).padStart(3, '0')}`, nama: data.nama.trim(), telepon: (data.telepon || '').trim(), dibuat: new Date().toISOString() };
       db.pelanggan.push(p);
+      log(db, me, 'PELANGGAN_TAMBAH', `Menambah pelanggan ${p.id} · ${p.nama}${p.telepon ? ' · ' + p.telepon : ''}.`);
       return { ...p, jumlahPesanan: 0 };
     }),
   update: (id, data) =>
-    call((db) => {
+    call((db, me) => {
       validatePelanggan(db, data, id);
       const p = aktifPelanggan(db).find((x) => x.id === id);
       if (!p) throw new ApiError(ERR.NOT_FOUND, 'Pelanggan tidak ditemukan.', { status: 404 });
+      const lama = { nama: p.nama, telepon: p.telepon || '' };
       p.nama = data.nama.trim();
       p.telepon = (data.telepon || '').trim();
       // Sinkronkan ke pesanan supaya Dashboard, Pesanan, dan Riwayat menampilkan nama terbaru.
@@ -184,19 +213,27 @@ export const pelanggan = {
           o.pelangganTelepon = p.telepon;
         }
       });
+      const ubah = [];
+      if (lama.nama !== p.nama) ubah.push(`nama "${lama.nama}" → "${p.nama}"`);
+      if (lama.telepon !== p.telepon) ubah.push(`telepon ${lama.telepon || '-'} → ${p.telepon || '-'}`);
+      log(db, me, 'PELANGGAN_EDIT', `Mengubah pelanggan ${id}${ubah.length ? ': ' + ubah.join(', ') : ' (tanpa perubahan)'}.`);
       return { ...p, jumlahPesanan: countOrders(db, p.id) };
     }),
   remove: (id) =>
     call(
-      (db) => {
+      (db, me) => {
         const p = aktifPelanggan(db).find((x) => x.id === id);
         if (!p) throw new ApiError(ERR.NOT_FOUND, 'Pelanggan tidak ditemukan.', { status: 404 });
         const aktif = db.pesanan.filter((o) => o.pelangganId === id && o.status !== 'DIAMBIL').length;
         if (aktif) {
           throw new ApiError(ERR.HAS_ACTIVE_ORDERS, `${p.nama} masih punya ${aktif} pesanan yang belum diambil. Selesaikan dulu sebelum menghapus.`, { status: 409 });
         }
-        p.dihapus = true; // soft delete: riwayat transaksi tetap utuh
-        return { ok: true, id };
+        // Hapus tuntas: pelanggan + semua pesanan & pembayarannya.
+        const milik = db.pesanan.filter((o) => o.pelangganId === id);
+        db.pesanan = db.pesanan.filter((o) => o.pelangganId !== id);
+        db.pelanggan = db.pelanggan.filter((x) => x.id !== id);
+        log(db, me, 'PELANGGAN_HAPUS', `Menghapus pelanggan ${id} · ${p.nama}${milik.length ? ` beserta ${milik.length} pesanan (${milik.map((o) => o.id).join(', ')})` : ''}.`);
+        return { ok: true, id, pesananDihapus: milik.length };
       },
       { roles: ['ADMIN'] },
     ),
@@ -215,7 +252,7 @@ export const layanan = {
     call((db) => db.layanan.filter((l) => (aktif === undefined ? true : l.aktif === aktif))),
   create: (data) =>
     call(
-      (db) => {
+      (db, me) => {
         validateLayanan(data);
         db.seq.layanan += 1;
         const l = {
@@ -227,18 +264,20 @@ export const layanan = {
           aktif: true,
         };
         db.layanan.push(l);
+        log(db, me, 'LAYANAN_TAMBAH', `Menambah layanan ${l.id} · ${l.nama} · ${rp(l.tarif)}/${l.satuan}.`);
         return l;
       },
       { roles: ['ADMIN'] },
     ),
   update: (id, data) =>
     call(
-      (db) => {
+      (db, me) => {
         const l = db.layanan.find((x) => x.id === id);
         if (!l) throw new ApiError(ERR.NOT_FOUND, 'Layanan tidak ditemukan.', { status: 404 });
         const next = { ...l, ...data };
         validateLayanan(next);
         Object.assign(l, { nama: next.nama.trim(), jenis: next.jenis, satuan: next.jenis === 'KILOAN' ? 'kg' : 'buah', tarif: Number(next.tarif), aktif: !!next.aktif });
+        log(db, me, 'LAYANAN_EDIT', `Mengubah layanan ${l.id} · ${l.nama} · ${rp(l.tarif)}/${l.satuan}${l.aktif ? '' : ' · nonaktif'}.`);
         return l;
       },
       { roles: ['ADMIN'] },
@@ -294,12 +333,13 @@ export const pesanan = {
           pembayaran: null,
         };
         db.pesanan.push(o);
+        log(db, me, 'PESANAN_BUAT', `Membuat pesanan ${o.id} untuk ${p.nama} (${p.id}), total ${rp(o.total)}.`);
         return o;
       },
       { delay: 900 },
     ),
   updateStatus: (id, status) =>
-    call((db) => {
+    call((db, me) => {
       const o = db.pesanan.find((x) => x.id === id);
       if (!o) throw new ApiError(ERR.NOT_FOUND, 'Pesanan tidak ditemukan.', { status: 404 });
       const next = STATUS_FLOW[STATUS_FLOW.indexOf(o.status) + 1];
@@ -309,6 +349,7 @@ export const pesanan = {
       }
       o.status = status;
       o.riwayatStatus.push({ status, waktu: new Date().toISOString() });
+      log(db, me, 'PESANAN_STATUS', `Mengubah status ${o.id} (${o.pelangganNama}) menjadi ${status}.`);
       return o;
     }),
   bayar: (id, { nominal }) =>
@@ -325,6 +366,7 @@ export const pesanan = {
         }
         o.statusPembayaran = 'LUNAS';
         o.pembayaran = { nominal: n, kembalian: n - o.total, waktu: new Date().toISOString(), petugasNama: me.nama };
+        log(db, me, 'PEMBAYARAN', `Menerima pembayaran ${o.id} dari ${o.pelangganNama}: ${rp(o.total)} (dibayar ${rp(n)}).`);
         return o;
       },
       { delay: 900 },
@@ -367,18 +409,19 @@ export const users = {
     call((db) => paginate(db.users.filter((u) => matches(q, u.nama, u.username)).map(publicUser), page, size), { roles: ['ADMIN'] }),
   create: (data) =>
     call(
-      (db) => {
+      (db, me) => {
         validateUser(db, data);
         db.seq.user += 1;
         const u = { id: db.seq.user, nama: data.nama.trim(), username: norm(data.username), password: data.password, role: data.role, aktif: true, dibuat: new Date().toISOString() };
         db.users.push(u);
+        log(db, me, 'USER_TAMBAH', `Membuat akun ${u.nama} (${u.username}, ${u.role}).`);
         return publicUser(u);
       },
       { roles: ['ADMIN'] },
     ),
   update: (id, data) =>
     call(
-      (db) => {
+      (db, me) => {
         const u = db.users.find((x) => x.id === id);
         if (!u) throw new ApiError(ERR.NOT_FOUND, 'User tidak ditemukan.', { status: 404 });
         validateUser(db, { ...u, ...data, password: data.password || '' }, id);
@@ -386,6 +429,7 @@ export const users = {
         u.username = norm(data.username);
         u.role = data.role;
         if (data.password) u.password = data.password;
+        log(db, me, 'USER_EDIT', `Mengubah akun ${u.nama} (${u.username}, ${u.role})${data.password ? ', termasuk password' : ''}.`);
         return publicUser(u);
       },
       { roles: ['ADMIN'] },
@@ -397,6 +441,7 @@ export const users = {
         if (!u) throw new ApiError(ERR.NOT_FOUND, 'User tidak ditemukan.', { status: 404 });
         if (u.id === me.id && !aktif) throw new ApiError(ERR.VALIDATION, 'Kamu tidak dapat menonaktifkan akunmu sendiri.');
         u.aktif = aktif;
+        log(db, me, 'USER_STATUS', `${aktif ? 'Mengaktifkan' : 'Menonaktifkan'} akun ${u.nama} (${u.username}).`);
         return publicUser(u);
       },
       { roles: ['ADMIN'] },
@@ -408,8 +453,26 @@ export const users = {
         if (!u) throw new ApiError(ERR.NOT_FOUND, 'User tidak ditemukan.', { status: 404 });
         if (u.id === me.id) throw new ApiError(ERR.VALIDATION, 'Kamu tidak dapat menghapus akunmu sendiri.');
         db.users = db.users.filter((x) => x.id !== id);
+        log(db, me, 'USER_HAPUS', `Menghapus akun ${u.nama} (${u.username}, ${u.role}).`);
         return { ok: true, id };
       },
+      { roles: ['ADMIN'] },
+    ),
+};
+
+/* ===================== LOG AKTIVITAS (Admin) ===================== */
+export const aktivitas = {
+  list: ({ q = '', kategori = '', tanggal = '', page = 1, size = 10 } = {}) =>
+    call(
+      (db) =>
+        paginate(
+          (db.aktivitas || [])
+            .filter((a) => !kategori || a.aksi.startsWith(kategori))
+            .filter((a) => !tanggal || toDateKey(a.waktu) === tanggal)
+            .filter((a) => matches(q, a.userNama, a.keterangan)),
+          page,
+          size,
+        ),
       { roles: ['ADMIN'] },
     ),
 };

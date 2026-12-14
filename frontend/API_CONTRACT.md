@@ -70,7 +70,7 @@ Respons daftar ber-halaman: `{ "items": [...], "total": 25, "page": 1, "size": 5
 | GET | `/api/pelanggan/cek-duplikat` | login | `nama, telepon, exceptId` | `Pelanggan[]` yang nama sama / telepon sama |
 | POST | `/api/pelanggan` | login | `{nama, telepon}` | `Pelanggan` (ID dibuat server, format `PL-xxx`) |
 | PUT | `/api/pelanggan/{id}` | login | `{nama, telepon}` | `Pelanggan`. Nama/telepon baru ikut diperbarui di semua pesanan pelanggan itu |
-| DELETE | `/api/pelanggan/{id}` | ADMIN | – | `{ok}`. Soft delete. `409 HAS_ACTIVE_ORDERS` bila masih ada pesanan belum Diambil |
+| DELETE | `/api/pelanggan/{id}` | ADMIN | – | `{ok, pesananDihapus}`. Hapus permanen pelanggan + semua pesanannya. `409 HAS_ACTIVE_ORDERS` bila masih ada pesanan belum Diambil |
 
 Telepon unik: POST/PUT pelanggan dengan nomor yang sudah dipakai pelanggan lain ditolak `409 DUPLICATE` dengan `fields: {telepon, pelangganId, pelangganNama}`. Nama sama boleh (frontend minta konfirmasi).
 | GET | `/api/layanan` | login | `aktif` (opsional, true/false) | `Layanan[]` |
@@ -88,6 +88,7 @@ Telepon unik: POST/PUT pelanggan dengan nomor yang sudah dipakai pelanggan lain 
 | PUT | `/api/users/{id}` | ADMIN | `{nama, username, role, password?}` | `User` |
 | PATCH | `/api/users/{id}/status` | ADMIN | `{aktif}` | `User` (tidak boleh menonaktifkan diri sendiri) |
 | DELETE | `/api/users/{id}` | ADMIN | – | `{ok}`. Hapus permanen + sesi login-nya. Tidak boleh menghapus diri sendiri |
+| GET | `/api/aktivitas` | ADMIN | `q, kategori, tanggal, page, size` | page of `{id, waktu, userNama, userRole, aksi, keterangan}` (terbaru dulu). `kategori` = awalan aksi: LOGIN, PELANGGAN, PESANAN, PEMBAYARAN, LAYANAN, USER |
 
 Validasi kuantitas: `KILOAN` angka > 0 (boleh desimal), `SATUAN` bilangan bulat > 0.
 

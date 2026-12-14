@@ -131,5 +131,5 @@ export function buildSeed() {
   mk(123, 'PL-002', 0, 9, 15, [['LY-001', 2.5]], 'DITERIMA', false);
   mk(124, 'PL-001', 0, 9, 45, [['LY-001', 3], ['LY-002', 2]], 'DIPROSES', false);
 
-  return { users, pelanggan, layanan, pesanan, seq: { pelanggan: pelanggan.length, layanan: layanan.length, pesanan: 124, user: users.length } };
+  return { users, pelanggan, layanan, pesanan, aktivitas: [], seq: { pelanggan: pelanggan.length, layanan: layanan.length, pesanan: 124, user: users.length } };
 }

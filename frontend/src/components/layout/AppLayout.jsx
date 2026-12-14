@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useOutletContext } from 'react-router-dom';
-import { House, FileText, Users, Shirt, Wallet, History, LogOut, Menu, ChevronDown } from 'lucide-react';
+import { House, FileText, Users, Shirt, Wallet, History, LogOut, Menu, ChevronDown, ScrollText } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import logoSidebar from '../../assets/logo-sidebar.png';
 
@@ -12,6 +12,7 @@ const MENU = [
   { to: '/pembayaran', label: 'Pembayaran', icon: Wallet },
   { to: '/riwayat', label: 'Riwayat', icon: History },
   { to: '/users', label: 'Manajemen User', icon: Users, admin: true },
+  { to: '/aktivitas', label: 'Log Aktivitas', icon: ScrollText, admin: true },
 ];
 
 export function Logo({ src = logoSidebar, className = 'sidebar-brand' }) {
