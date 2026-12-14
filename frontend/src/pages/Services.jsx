@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Pencil, Plus, X } from 'lucide-react';
 import { layanan, ERR } from '../api';
 import { useAsync } from '../utils/hooks';
 import { PageHead, usePageTitle } from '../components/layout/AppLayout';
@@ -44,7 +44,9 @@ export default function Services() {
               <Card key={title} className="svc-card" title={title} action={l ? <Badge status="AKTIF" /> : <Badge status="NONAKTIF" />}>
                 {l ? (
                   <>
-                    <div className="t-16" style={{ marginTop: -8 }}>{l.nama}</div>
+                    <div className="t-16" style={{ marginTop: -8 }}>
+                      <InlineName item={l} onSaved={(msg) => { toast(msg); reload(); }} />
+                    </div>
                     <div className="price">
                       {rupiah(l.tarif)} / {l.satuan}
                     </div>
@@ -82,7 +84,7 @@ export default function Services() {
                   {data.map((l) => (
                     <tr key={l.id}>
                       <td className="strong">{l.id}</td>
-                      <td>{l.nama}</td>
+                      <td><InlineName item={l} onSaved={(msg) => { toast(msg); reload(); }} /></td>
                       <td>{l.jenis === 'KILOAN' ? 'Kiloan' : 'Satuan'}</td>
                       <td className="num">{rupiah(l.tarif)}</td>
                       <td>{l.satuan}</td>
@@ -116,6 +118,83 @@ export default function Services() {
         />
       )}
     </>
+  );
+}
+
+/** Edit nama layanan langsung di tempat (tanpa modal). Enter = simpan, Esc = batal. */
+function InlineName({ item, onSaved }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(item.nama);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (editing) inputRef.current?.select();
+  }, [editing]);
+
+  function start() {
+    setValue(item.nama);
+    setError(null);
+    setEditing(true);
+  }
+  function cancel() {
+    if (saving) return;
+    setEditing(false);
+    setError(null);
+  }
+  async function save() {
+    const nama = value.trim();
+    if (!nama) return setError('Nama layanan wajib diisi.');
+    if (nama === item.nama) return cancel();
+    setSaving(true);
+    setError(null);
+    try {
+      await layanan.update(item.id, { nama });
+      setEditing(false);
+      onSaved(`Nama layanan diubah menjadi ${nama}.`);
+    } catch (err) {
+      setError(err.code === ERR.VALIDATION ? err.message : 'Terjadi kendala. Silakan coba beberapa saat lagi.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!editing) {
+    return (
+      <span className="inline-name">
+        <span>{item.nama}</span>
+        <button type="button" className="inline-icon" onClick={start} title="Ubah nama layanan" aria-label={`Ubah nama ${item.nama}`}>
+          <Pencil />
+        </button>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-edit">
+      <span className="inline-edit-row">
+        <input
+          ref={inputRef}
+          className={`input input-sm ${error ? 'is-invalid' : ''}`}
+          value={value}
+          maxLength={60}
+          disabled={saving}
+          aria-label="Nama layanan"
+          onChange={(e) => { setValue(e.target.value); setError(null); }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); save(); }
+            if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+          }}
+        />
+        <button type="button" className="inline-icon ok" onClick={save} disabled={saving} title="Simpan (Enter)" aria-label="Simpan nama">
+          <Check />
+        </button>
+        <button type="button" className="inline-icon" onClick={cancel} disabled={saving} title="Batal (Esc)" aria-label="Batal">
+          <X />
+        </button>
+      </span>
+      {error && <span className="field-error">{error}</span>}
+    </span>
   );
 }
 

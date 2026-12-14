@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Check, Plus } from 'lucide-react';
 import { layanan, pelanggan, pesanan } from '../api';
 import { useAsync, useDebounced } from '../utils/hooks';
@@ -8,6 +8,7 @@ import { useToast } from '../context/ToastContext';
 import { PageHead, usePageTitle } from '../components/layout/AppLayout';
 import { Alert, Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Modal, SelectField, Skeleton, TextField } from '../components/ui';
 import CustomerFormFields, { validateCustomer } from '../components/CustomerFormFields';
+import { findDuplicates, NameDuplicateDialog, PhoneDuplicateAlert, phoneDuplicateFromError } from '../components/CustomerDuplicate';
 import { angka, rupiah, tanggal } from '../utils/format';
 
 /* ======================= Draft pesanan (disimpan di sessionStorage) ======================= */
@@ -64,6 +65,17 @@ export function OrderStepCustomer() {
   const [err, setErr] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const sel = draft.customer;
+  const location = useLocation();
+
+  // Datang dari tombol "Pakai pelanggan ini" di halaman Tambah Pelanggan.
+  const pakai = location.state?.pakaiPelanggan;
+  useEffect(() => {
+    if (!pakai) return;
+    setCustomer(pakai);
+    setQ(pakai.nama);
+    setErr(false);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [pakai]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const others = (data?.items || []).filter((p) => p.id !== sel?.id);
 
@@ -141,19 +153,32 @@ export function OrderStepCustomer() {
             setNewOpen(false);
             reload();
           }}
+          onUse={(p) => {
+            setCustomer(p);
+            setQ(p.nama);
+            setErr(false);
+            setNewOpen(false);
+          }}
         />
       )}
     </>
   );
 }
 
-function NewCustomerModal({ initialName, onClose, onSaved }) {
+function NewCustomerModal({ initialName, onClose, onSaved, onUse }) {
   const toast = useToast();
   const [form, setForm] = useState({ nama: /\d/.test(initialName) ? '' : initialName, telepon: /\d/.test(initialName) ? initialName : '' });
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState(null);
   const [saving, setSaving] = useState(false);
-  async function save(e) {
+  const [phoneDup, setPhoneDup] = useState(null);
+  const [nameDups, setNameDups] = useState(null);
+  function showPhoneDup(p) {
+    setPhoneDup(p);
+    setErrors({ telepon: 'Nomor ini sudah terdaftar.' });
+    setStatus(null);
+  }
+  async function save(e, { skipNameCheck = false } = {}) {
     e?.preventDefault();
     const errs = validateCustomer(form);
     setErrors(errs);
@@ -161,13 +186,41 @@ function NewCustomerModal({ initialName, onClose, onSaved }) {
     if (errs.telepon) return setStatus(errs.telepon);
     setSaving(true);
     try {
+      const { phone, names } = await findDuplicates(form);
+      if (phone) {
+        showPhoneDup(phone);
+        setSaving(false);
+        return;
+      }
+      if (names.length && !skipNameCheck) {
+        setNameDups(names);
+        setSaving(false);
+        return;
+      }
+      setNameDups(null);
       const p = await pelanggan.create(form);
       toast(`Data ${p.nama} berhasil disimpan.`);
       onSaved(p);
     } catch (err) {
-      setStatus(err.fields ? err.message : 'Terjadi kendala. Silakan coba beberapa saat lagi.');
+      const dup = phoneDuplicateFromError(err, form);
+      if (dup) {
+        setNameDups(null);
+        showPhoneDup(dup);
+      } else setStatus(err.fields ? err.message : 'Terjadi kendala. Silakan coba beberapa saat lagi.');
       setSaving(false);
     }
+  }
+  if (nameDups) {
+    return (
+      <NameDuplicateDialog
+        matches={nameDups}
+        form={form}
+        saving={saving}
+        onCancel={() => setNameDups(null)}
+        onConfirm={() => save(null, { skipNameCheck: true })}
+        onUse={onUse}
+      />
+    );
   }
   return (
     <Modal
@@ -184,7 +237,8 @@ function NewCustomerModal({ initialName, onClose, onSaved }) {
       }
     >
       <form className="stack" style={{ gap: 16 }} onSubmit={save} noValidate>
-        <CustomerFormFields form={form} setForm={(f) => { setForm(f); setErrors({}); setStatus(null); }} errors={errors} disabled={saving} />
+        <CustomerFormFields form={form} setForm={(f) => { setForm(f); setErrors({}); setStatus(null); setPhoneDup(null); }} errors={errors} disabled={saving} />
+        {phoneDup && <PhoneDuplicateAlert dup={phoneDup} onUse={onUse} />}
         {status && <Alert type="danger">{status}</Alert>}
         <button type="submit" hidden />
       </form>

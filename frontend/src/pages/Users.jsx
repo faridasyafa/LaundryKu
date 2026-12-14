@@ -27,6 +27,25 @@ export default function Users() {
   const [deact, setDeact] = useState(null);
   const [busy, setBusy] = useState(false);
   const [deactErr, setDeactErr] = useState(null);
+  const [toDelete, setToDelete] = useState(null);
+  const [deleteErr, setDeleteErr] = useState(null);
+
+  async function hapus() {
+    setBusy(true);
+    setDeleteErr(null);
+    try {
+      await users.remove(toDelete.id);
+      toast(`Akun ${toDelete.nama} dihapus.`);
+      setToDelete(null);
+      setModal(null);
+      if (data?.items.length === 1 && page > 1) setPage(page - 1);
+      else reload();
+    } catch (e) {
+      setDeleteErr(e.code === ERR.VALIDATION ? e.message : 'Terjadi kendala. Silakan coba beberapa saat lagi.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function setAktif(u, aktif) {
     setBusy(true);
@@ -94,6 +113,7 @@ export default function Users() {
           onSaved={(msg) => { setModal(null); toast(msg); reload(); }}
           onDeactivate={() => { setDeactErr(null); setDeact(modal.item); }}
           onActivate={() => setAktif(modal.item, true)}
+          onDelete={() => { setDeleteErr(null); setToDelete(modal.item); }}
           busy={busy}
         />
       )}
@@ -110,11 +130,24 @@ export default function Users() {
         onCancel={() => setDeact(null)}
         onConfirm={() => setAktif(deact, false)}
       />
+      <ConfirmDialog
+        open={!!toDelete}
+        eyebrow="Hapus akun"
+        title="Hapus akun ini secara permanen?"
+        desc={toDelete ? `${toDelete.nama} · ${toDelete.username} · ${toDelete.role === 'ADMIN' ? 'Admin' : 'Petugas'}.` : ''}
+        warning={toDelete ? `Akun ${toDelete.nama} tidak bisa dipulihkan. Nama petugas di riwayat pesanan tetap tersimpan. Kalau hanya ingin memblokir sementara, pilih Nonaktifkan.` : ''}
+        error={deleteErr}
+        confirmLabel="Ya, Hapus Akun"
+        danger
+        loading={busy}
+        onCancel={() => setToDelete(null)}
+        onConfirm={hapus}
+      />
     </>
   );
 }
 
-function UserModal({ mode, item, isSelf, onClose, onSaved, onDeactivate, onActivate, busy }) {
+function UserModal({ mode, item, isSelf, onClose, onSaved, onDeactivate, onActivate, onDelete, busy }) {
   const isEdit = mode === 'edit';
   const [form, setForm] = useState({ nama: item?.nama || '', username: item?.username || '', password: '', role: item?.role || 'PETUGAS' });
   const [errors, setErrors] = useState({});
@@ -158,6 +191,7 @@ function UserModal({ mode, item, isSelf, onClose, onSaved, onDeactivate, onActiv
           <Button onClick={save} loading={saving}>Simpan User</Button>
           {isEdit && item.aktif && !isSelf && <Button variant="danger" onClick={onDeactivate} disabled={saving}>Nonaktifkan</Button>}
           {isEdit && !item.aktif && <Button variant="outline" onClick={onActivate} loading={busy}>Aktifkan kembali</Button>}
+          {isEdit && !isSelf && <Button variant="danger-outline" onClick={onDelete} disabled={saving || busy}>Hapus Akun</Button>}
         </>
       }
     >
